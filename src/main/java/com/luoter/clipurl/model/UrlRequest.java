@@ -1,4 +1,4 @@
-package com.merak.urlshortener.model;   // 【包声明】model 层：数据模型
+package com.luoter.clipurl.model;   // 【包声明】model 层：数据模型
 
 /**
  * 请求模型。

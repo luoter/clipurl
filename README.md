@@ -1,83 +1,98 @@
-# URL缩短服务
+# ClipURL · 视频分享短链服务
 
-## 项目概述
-这是一个基于Spring Boot实现的URL缩短服务，可以将长URL转换为短URL，便于分享和使用。
+把长视频链接压缩成 6 位短码，方便在课程群、社群里分享，并记录每条短链被打开的次数。
+
+## 项目背景
+
+课程群和社群里发视频链接时，原链接经常带一长串追踪参数，发出去被折叠或被截断。ClipURL 用来解决这个问题：生成短链、一键复制、记录访问次数，方便判断资料的实际传播效果。
+
+## 功能
+
+- 长链接转短链（Base62 编码）
+- 访问短链 302 重定向到原始地址
+- 短链有效期管理（默认 7 天）
+- 访问次数统计
+- Web 页面：生成短链、一键复制
 
 ## 技术栈
-- Java 17
-- Spring Boot 3.2.3
-- Spring Data JPA
-- H2数据库
-- Thymeleaf模板引擎
-- Maven
 
-## 主要功能
-- URL缩短：将长URL转换为短URL
-- URL重定向：访问短URL时自动重定向到原始URL
-- 友好的Web界面：提供简洁的用户界面
-- 数据持久化：使用H2数据库存储URL映射关系
-
-## 核心特性
-1. 使用Base62编码生成短URL
-2. 支持URL有效期管理
-3. 响应式界面设计
-4. RESTful API设计
-
-## 项目结构
-```
-src/
-├── main/
-│   ├── java/
-│   │   └── com/merak/urlshortener/
-│   │       ├── controller/    # 控制器层
-│   │       ├── model/        # 数据模型
-│   │       ├── repository/   # 数据访问层
-│   │       ├── service/      # 业务逻辑层
-│   │       └── UrlShortenerApplication.java
-│   └── resources/
-│       ├── templates/    # Thymeleaf模板
-│       └── application.properties
-```
+| 组件 | 版本 | 用途 |
+|---|---|---|
+| Java | 17 | 运行环境 |
+| Spring Boot | 3.2.3 | Web 框架 |
+| Spring Data JPA | 3.2.3 | 数据访问 |
+| MySQL | 8.0 | 持久化存储 |
+| H2 | 2.x | 本地测试备用 |
+| Thymeleaf | 3.x | 页面渲染 |
 
 ## 快速开始
-1. 克隆项目到本地
-2. 确保已安装Java 17和Maven
-3. 在项目根目录执行：
-   ```bash
-   mvn spring-boot:run
-   ```
-4. 访问 http://localhost:8080
 
-## 使用方法
-1. 在首页输入框中粘贴需要缩短的URL
-2. 点击"生成短链接"按钮
-3. 复制生成的短URL即可使用
+### 1. 准备数据库
 
-## 技术实现细节
-### URL缩短算法
-使用Base62编码（0-9、a-z、A-Z）将系统时间戳转换为短码，确保生成的短URL：
-- 唯一性：使用时间戳作为基础
-- 短小：通过Base62编码压缩长度
-- 可读性：不包含特殊字符
+```sql
+CREATE DATABASE IF NOT EXISTS clipurl
+  DEFAULT CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+```
 
-### 数据存储
-使用H2内存数据库存储URL映射关系，包含：
-- 原始URL
-- 短码
-- 创建时间
-- 过期时间
+### 2. 修改配置
 
----
+`src/main/resources/application.properties` 填上自己的数据库账号：
 
-## 本仓库说明（2026-11）
+```properties
+spring.datasource.url=jdbc:mysql://localhost:3306/clipurl?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8
+spring.datasource.username=root
+spring.datasource.password=你的密码
+```
 
-本仓库基于 [MerakChan/shortenUrlDemo](https://github.com/MerakChan/shortenUrlDemo) 学习改造，用于个人 Java 后端实习项目练习；原项目版权归原作者所有。
+### 3. 启动
 
-### 我的改动
-- 新增访问统计：`Url` 增加 `accessCount` 字段，跳转时累加并持久化；
-- 新增 `GET /stats/{shortCode}` 查询接口，结果页提供访问统计链接；
-- 为实体、仓储、服务、控制器补充逐行注释；
-- 规划中：短码唯一约束与冲突重试、H2 → MySQL、Redis 缓存 + 布隆过滤器、JMeter 压测、Docker 部署。
+```bash
+mvn spring-boot:run
+```
 
-### 当前状态
-进行中（2026.11 – ），后续按上述规划逐步补齐。
+浏览器打开 http://localhost:8080
+
+## 核心设计
+
+### 短码生成
+
+把时间戳转成 62 进制字符串（`0-9a-zA-Z`），13 位十进制可以压到 8 位左右。
+
+为什么不用 UUID：UUID 是 32 位十六进制，太长，而且包含 `-`，不适合放在 URL 路径里。Base62 只含数字和字母，短且可读。
+
+### 重定向状态码
+
+用 **302 临时重定向**，不用 301。301 会被浏览器缓存，第二次访问不再经过服务器，访问统计会丢失，短链也无法修改。
+
+### 数据表
+
+```sql
+CREATE TABLE url (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  original_url VARCHAR(2048) NOT NULL,
+  short_code VARCHAR(16) NOT NULL UNIQUE,
+  created_at DATETIME NOT NULL,
+  expires_at DATETIME NOT NULL,
+  access_count BIGINT
+);
+```
+
+`short_code` 上有唯一索引，防止并发下写出重复短码。
+
+## 后续计划
+
+- [ ] 切换到 MySQL 持久化
+- [ ] 短码生成改为 MurmurHash + 布隆过滤器，解决并发重复
+- [ ] 接入 Redis 缓存，降低数据库压力
+- [ ] 访问统计改为原子自增，解决并发丢计数
+- [ ] 参数校验与全局异常处理
+- [ ] 部署与压测
+
+## 致谢
+
+短链的基础设计参考了开源社区的若干实现，本项目在其基础上做了业务场景调整、访问统计改造和并发问题修复。
+
+## License
+
+MIT

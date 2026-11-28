@@ -1,7 +1,7 @@
-package com.merak.urlshortener.service;   // 【包声明】service 层：放业务逻辑，是"真正干活"的地方
+package com.luoter.clipurl.service;   // 【包声明】service 层：放业务逻辑，是"真正干活"的地方
 
-import com.merak.urlshortener.model.Url;                  // 【导入】数据库实体类 Url
-import com.merak.urlshortener.repository.UrlRepository;  // 【导入】数据访问接口（负责读写数据库）
+import com.luoter.clipurl.model.Url;                  // 【导入】数据库实体类 Url
+import com.luoter.clipurl.repository.UrlRepository;  // 【导入】数据访问接口（负责读写数据库）
 import org.springframework.beans.factory.annotation.Autowired;  // 【导入】@Autowired（注：本类没用到，已经改用构造器注入）
 import org.springframework.stereotype.Service;           // 【导入】@Service 注解
 

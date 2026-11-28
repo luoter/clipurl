@@ -1,7 +1,7 @@
-package com.merak.urlshortener.controller;   // 【包声明】controller 层：负责接收 HTTP 请求、调用 Service、返回结果
+package com.luoter.clipurl.controller;   // 【包声明】controller 层：负责接收 HTTP 请求、调用 Service、返回结果
 
-import com.merak.urlshortener.service.UrlService;   // 【导入】Service 层：真正干活的类（生成短码、查原始链接）
-import com.merak.urlshortener.model.UrlRequest;    // 【导入】请求体模型（注：本类实际没用到，属于多余导入）
+import com.luoter.clipurl.service.UrlService;   // 【导入】Service 层：真正干活的类（生成短码、查原始链接）
+import com.luoter.clipurl.model.UrlRequest;    // 【导入】请求体模型（注：本类实际没用到，属于多余导入）
 import org.springframework.beans.factory.annotation.Autowired;   // 【导入】@Autowired（注：本类也没用到，因为改用构造器注入了）
 import org.springframework.http.HttpStatus;          // 【导入】HTTP 状态码常量（注：本类没用到）
 import org.springframework.http.ResponseEntity;     // 【导入】带状态码的响应对象（注：本类没用到）

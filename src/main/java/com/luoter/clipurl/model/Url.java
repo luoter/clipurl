@@ -1,4 +1,4 @@
-package com.merak.urlshortener.model;   // 【包声明】model 层：放数据模型（和数据库表一一对应的类）
+package com.luoter.clipurl.model;   // 【包声明】model 层：放数据模型（和数据库表一一对应的类）
 
 import jakarta.persistence.Entity;             // 【导入】@Entity：标记这个类对应一张数据库表
 import jakarta.persistence.GeneratedValue;     // 【导入】@GeneratedValue：主键自动生成策略

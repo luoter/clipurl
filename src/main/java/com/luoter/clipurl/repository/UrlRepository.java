@@ -1,6 +1,6 @@
-package com.merak.urlshortener.repository;   // 【包声明】repository 层：只管数据库读写
+package com.luoter.clipurl.repository;   // 【包声明】repository 层：只管数据库读写
 
-import com.merak.urlshortener.model.Url;        // 【导入】要操作的实体类
+import com.luoter.clipurl.model.Url;        // 【导入】要操作的实体类
 import org.springframework.data.jpa.repository.JpaRepository;   // 【导入】Spring Data JPA 的基础接口
 import java.time.LocalDateTime;                 // 【导入】日期时间类型
 import java.util.Optional;                      // 【导入】可能为空的返回容器

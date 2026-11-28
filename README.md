@@ -66,3 +66,18 @@ src/
 - 短码
 - 创建时间
 - 过期时间
+
+---
+
+## 本仓库说明（2026-11）
+
+本仓库基于 [MerakChan/shortenUrlDemo](https://github.com/MerakChan/shortenUrlDemo) 学习改造，用于个人 Java 后端实习项目练习；原项目版权归原作者所有。
+
+### 我的改动
+- 新增访问统计：`Url` 增加 `accessCount` 字段，跳转时累加并持久化；
+- 新增 `GET /stats/{shortCode}` 查询接口，结果页提供访问统计链接；
+- 为实体、仓储、服务、控制器补充逐行注释；
+- 规划中：短码唯一约束与冲突重试、H2 → MySQL、Redis 缓存 + 布隆过滤器、JMeter 压测、Docker 部署。
+
+### 当前状态
+进行中（2026.11 – ），后续按上述规划逐步补齐。

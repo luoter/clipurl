@@ -4,6 +4,7 @@ import com.luoter.clipurl.model.Url;
 import com.luoter.clipurl.repository.UrlRepository;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -22,12 +23,20 @@ public class UrlService {
     /** Redis 发号器的 key。不能设置过期时间，否则等于把发号器重置。 */
     private static final String SHORT_CODE_SEQ_KEY = "clipurl:shortcode:seq";
 
+    /** 6 位 Base62 的数值空间：[62^5, 62^6)。 */
+    private static final long SHORT_CODE_MIN = 916_132_832L;      // 62^5
+
+    private static final long SHORT_CODE_SPACE = 55_884_102_752L; // 62^6 - 62^5
+
     /**
-     * 发号起点偏移：62^5 - 1。
-     * 序号 1 加上偏移后是 62^5，Base62 正好是 6 位 "100000"，
-     * 满足"6 位短码"的约定；偏移不改变唯一性，序号到数字是一一映射。
+     * 仿射置换参数：p = (seq * A + B) mod SPACE。
+     * A 必须与 SPACE 互质，seq -> p 才是双射，不同序号不会得到同一个短码。
+     * SPACE = 2^5 * 31^5 * 61；这里取奇数且不能被 31、61 整除的 A。
+     * 注意：这不是加密，只能打散顺序、防止被按 1、2、3 枚举；
+     * 看到连续多个短码的人仍可能反推出 A/B。
      */
-    private static final long SHORT_CODE_OFFSET = 916_132_831L;
+    private static final long PERMUTATION_A = 1_000_003L;
+    private static final long PERMUTATION_B = 123_456_789L;
 
     private final UrlRepository urlRepository;
     private final StringRedisTemplate stringRedisTemplate;
@@ -41,9 +50,8 @@ public class UrlService {
      * 生成短链并落库，返回短码。
      * <p>
      * 号码来源是 Redis 的 INCR：单条命令原子执行，多实例并发也不会拿到重复号；
+     * 再经过仿射置换打散顺序，避免短码被按 1、2、3 顺序枚举。
      * 数据库的 short_code 唯一索引仍然保留，作为发号器丢数据时的最后一道防线。
-     * <p>
-     * TODO(安全)：顺序号生成的短码可被枚举；如需防止遍历，可再混入随机因子。
      */
     public String shortenUrl(String originalUrl) {
         Url url = new Url();
@@ -56,8 +64,13 @@ public class UrlService {
             // 正常单命令调用不会返回 null；显式失败好过把 null 继续往下传
             throw new IllegalStateException("Redis 发号失败：INCR 返回 null");
         }
+        if (seq > SHORT_CODE_SPACE) {
+            throw new IllegalStateException("短码空间已用完");
+        }
 
-        url.setShortCode(encodeBase62(seq + SHORT_CODE_OFFSET));
+        // 仿射置换：把连续序号打散成不连续的 6 位码；A 与 SPACE 互质保证仍是双射。
+        long permuted = Math.floorMod(seq * PERMUTATION_A + PERMUTATION_B, SHORT_CODE_SPACE);
+        url.setShortCode(encodeBase62(SHORT_CODE_MIN + permuted));
 
         // 以数据库返回的对象为准，此时自增主键已回填
         Url savedUrl = urlRepository.save(url);
@@ -66,17 +79,17 @@ public class UrlService {
 
     /**
      * 按短码查询原始链接，仅"存在且未过期"时返回，否则返回空 Optional。
+     * 访问次数用一条原子 UPDATE 自增，避免并发下读-改-写互相覆盖导致丢计数。
      */
+    @Transactional
     public Optional<String> getOriginalUrl(String shortCode) {
-        return urlRepository.findByShortCodeAndExpiresAtGreaterThan(shortCode, LocalDateTime.now())
-                .map(url -> {
-                    // TODO(并发)：读-改-写更新访问次数，高并发下会互相覆盖导致丢计数，
-                    // 待改为原子 UPDATE 或 Redis 计数器
-                    long current = url.getAccessCount() == null ? 0L : url.getAccessCount();
-                    url.setAccessCount(current + 1);
-                    urlRepository.save(url);
-                    return url.getOriginalUrl();
-                });
+        LocalDateTime now = LocalDateTime.now();
+        int updated = urlRepository.incrementAccessCount(shortCode, now);
+        if (updated == 0) {
+            return Optional.empty();
+        }
+        return urlRepository.findByShortCodeAndExpiresAtGreaterThan(shortCode, now)
+                .map(Url::getOriginalUrl);
     }
 
     /**

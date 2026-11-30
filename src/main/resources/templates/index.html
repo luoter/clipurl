@@ -1,158 +1,132 @@
-<!DOCTYPE html>  <!-- 声明这是 HTML5 文档，浏览器按 HTML5 标准解析 -->
-<html xmlns:th="http://www.thymeleaf.org">  <!-- 根标签；xmlns:th 引入 Thymeleaf 命名空间，后面才能用 th: 开头的属性 -->
-<head>  <!-- 页面头部：放标题、编码、样式等"不显示在页面里"的信息 -->
-    <title>URL缩短服务</title>  <!-- 浏览器标签页上显示的标题 -->
-    <meta charset="UTF-8">  <!-- 字符编码 UTF-8，保证中文不乱码。删掉的话页面上的中文会变成乱码 -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">  <!-- 移动端适配：让页面宽度等于设备宽度，初始缩放 1 倍 -->
-    <style>  <!-- 内联样式表：页面长什么样全在这里。生产项目一般拆成单独的 .css 文件 -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>URL缩短服务</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
 
-        /* ---------- 页面整体 ---------- */
-        body {  /* 选中 <body> 标签 */
-            font-family: Arial, sans-serif;  /* 字体：优先 Arial，找不到就用系统默认无衬线字体 */
-            max-width: 800px;  /* 最大宽度 800 像素，再宽也不会撑满屏幕，阅读更舒服 */
-            margin: 0 auto;  /* 上下外边距 0，左右 auto = 水平居中 */
-            padding: 20px;  /* 内容区四周留 20 像素空白，不贴边 */
-            background-color: #f5f5f5;  /* 页面背景色：浅灰色 */
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
         }
 
-        /* ---------- 白色卡片容器 ---------- */
-        .container {  /* 选中 class="container" 的元素（下面的 div） */
-            background-color: white;  /* 卡片背景白色，和浅灰页面形成层次 */
-            padding: 20px;  /* 卡片内部留白 */
-            border-radius: 8px;  /* 圆角 8 像素 */
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);  /* 阴影：水平偏移 0、垂直 2px、模糊 4px、黑色 10% 透明度 */
+        .container {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
         }
 
-        h1 {  /* 选中一级标题 */
-            color: #333;  /* 深灰色字体，比纯黑柔和 */
-            text-align: center;  /* 文字居中 */
+        h1 {
+            color: #333;
+            text-align: center;
         }
 
-        .form-group {  /* 表单组：包住输入框的那一层 */
-            margin-bottom: 15px;  /* 底部外边距 15px，和下面的按钮拉开距离 */
+        .form-group {
+            margin-bottom: 15px;
         }
 
-        /* ---------- 输入框 ---------- */
-        input[type="text"] {  /* 属性选择器：只选中 type="text" 的 input */
-            width: 100%;  /* 宽度撑满父容器 */
-            padding: 8px;  /* 输入框内部留白，文字不贴边 */
-            border: 1px solid #ddd;  /* 1 像素浅灰色实线边框 */
-            border-radius: 4px;  /* 轻微圆角 */
-            box-sizing: border-box;  /* 关键：宽度包含 padding 和 border，否则 100% + padding 会溢出 */
+        input[type="text"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box; /* 宽度含 padding 与 border，否则 100% 会溢出父容器 */
         }
 
-        /* ---------- 按钮 ---------- */
-        button {  /* 选中所有 button 标签 */
-            background-color: #4CAF50;  /* 绿色背景 */
-            color: white;  /* 白色文字 */
-            padding: 10px 15px;  /* 上下 10px，左右 15px */
-            border: none;  /* 去掉默认边框 */
-            border-radius: 4px;  /* 圆角 */
-            cursor: pointer;  /* 鼠标移上去变成小手，暗示可点击 */
-            width: 100%;  /* 按钮撑满一行 */
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
         }
 
-        button:hover {  /* 伪类：鼠标悬停时生效 */
-            background-color: #45a049;  /* 颜色加深一点，给用户反馈 */
+        button:hover {
+            background-color: #45a049;
         }
 
-        /* ---------- 结果区域 ---------- */
-        .result {  /* 显示短链接的卡片 */
-            margin-top: 20px;  /* 和上面的表单拉开距离 */
-            padding: 15px;  /* 内部留白 */
-            border: 1px solid #ddd;  /* 浅灰色边框 */
-            border-radius: 4px;  /* 圆角 */
-            background-color: #f9f9f9;  /* 比白色稍灰，区分于卡片背景 */
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background-color: #f9f9f9;
         }
 
-        .url-container {  /* 短链接和复制按钮所在的一行 */
-            display: flex;  /* 弹性布局：让子元素横向排列 */
-            align-items: center;  /* 子元素垂直居中对齐 */
-            gap: 10px;  /* 子元素之间间隔 10px */
-            margin-top: 10px;  /* 和上面的文字拉开距离 */
+        .url-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
         }
 
-        .copy-btn {  /* 复制按钮，单独覆盖通用 button 样式 */
-            padding: 5px 10px;  /* 比主按钮小一点 */
-            background-color: #4CAF50;  /* 绿色 */
-            color: white;  /* 白字 */
-            border: none;  /* 无边框 */
-            border-radius: 4px;  /* 圆角 */
-            cursor: pointer;  /* 小手光标 */
-            width: auto;  /* 关键：覆盖通用的 width:100%，让按钮按内容自适应宽度 */
+        .copy-btn {
+            padding: 5px 10px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            width: auto; /* 覆盖通用 button 的 width:100%，改为按内容自适应 */
         }
 
-        .copy-btn:hover {  /* 复制按钮悬停 */
-            background-color: #45a049;  /* 颜色加深 */
+        .copy-btn:hover {
+            background-color: #45a049;
         }
 
-        .url-container a {  /* 结果区里的超链接 */
-            word-break: break-all;  /* 关键：长链接允许在任意字符处换行，否则会撑破布局 */
-            color: #0066cc;  /* 蓝色，符合"链接"的视觉惯例 */
-            text-decoration: none;  /* 去掉默认下划线 */
+        .url-container a {
+            word-break: break-all; /* 长链接可在任意字符处换行，避免撑破布局 */
+            color: #0066cc;
+            text-decoration: none;
         }
 
-        .url-container a:hover {  /* 链接悬停 */
-            text-decoration: underline;  /* 悬停时显示下划线，提示可点击 */
+        .url-container a:hover {
+            text-decoration: underline;
         }
     </style>
 </head>
-<body>  <!-- 页面内容从这里开始 -->
-    <div class="container">  <!-- 白色卡片容器，套住所有内容 -->
-        <h1>URL缩短服务</h1>  <!-- 页面主标题 -->
+<body>
+    <div class="container">
+        <h1>URL缩短服务</h1>
 
+        <!-- th:action 的 @{...} 会自动拼接上下文路径，部署到子路径时仍然可用 -->
         <form id="urlForm" th:action="@{/shorten}" method="post">
-            <!-- 表单：id 供 JS 使用（实际没用到）；method="post" 表示提交时用 POST 方法 -->
-            <!-- th:action="@{/shorten}" 是 Thymeleaf 语法：
-                 @{...} 会自动处理上下文路径（比如项目部署在 /app 下，会自动变成 /app/shorten），
-                 比直接写 action="/shorten" 更稳妥。 -->
-            <div class="form-group">  <!-- 表单组，控制间距 -->
+            <div class="form-group">
+                <!-- name="url" 与后端 @RequestParam String url 绑定，改名会导致后端取不到参数 -->
                 <input type="text" id="url" name="url" placeholder="请输入需要缩短的URL" required>
-                <!-- type="text"：普通文本输入框 -->
-                <!-- id="url"：给 JS 用的标识（本页 JS 没用到） -->
-                <!-- name="url"：关键！提交时参数名就是 url，
-                     后端 @RequestParam String url 就是靠这个名字取到值的。改成别的名字后端就收不到。 -->
-                <!-- placeholder：输入框为空时显示的灰色提示文字 -->
-                <!-- required：HTML5 自带校验，为空时浏览器不让提交 -->
             </div>
             <button type="submit">生成短链接</button>
-            <!-- type="submit"：点击时触发表单提交（发 POST 到 /shorten） -->
         </form>
 
+        <!-- 后端放入 shortUrl 后才渲染；首次打开页面时该块不显示 -->
         <div class="result" th:if="${shortUrl}">
-            <!-- th:if="${shortUrl}"：Thymeleaf 条件渲染。
-                 后端 model.addAttribute("shortUrl", ...) 放过值，这个 div 才会显示；
-                 第一次打开页面时没有 shortUrl，整个结果块不渲染。 -->
-            <p>您的短链接：</p>  <!-- 结果提示文字 -->
-            <div class="url-container">  <!-- 横向布局：链接 + 复制按钮 -->
+            <p>您的短链接：</p>
+            <div class="url-container">
                 <a th:href="${shortUrl}" th:text="${shortUrl}"></a>
-                <!-- th:href="${shortUrl}"：把 shortUrl 的值设为链接地址 -->
-                <!-- th:text="${shortUrl}"：把 shortUrl 的值显示为链接文字 -->
-                <!-- 这两个属性由 Thymeleaf 在服务端渲染，浏览器收到的是已经替换好的 HTML -->
             </div>
             <button onclick="copyToClipboard()" class="copy-btn">复制链接</button>
-            <!-- onclick：点击时调用下面的 JS 函数 -->
-            <!-- class="copy-btn"：应用上面的小按钮样式 -->
             <p>访问统计：
                 <a th:href="@{'/stats/' + ${shortCode}}" th:text="@{'/stats/' + ${shortCode}}"></a>
-                <!-- 用短码拼出 /stats/{shortCode}，点进去就能看到访问次数 -->
             </p>
         </div>
     </div>
 
-    <script>  <!-- JS 从这里开始，负责"复制到剪贴板"功能 -->
-    function copyToClipboard() {  // 定义函数，按钮点击时调用
+    <script>
+    function copyToClipboard() {
         var urlText = document.querySelector('.url-container a').textContent;
-        // 用 CSS 选择器找到结果区里的 <a> 标签，取出它的文字内容（也就是短链接）
-        // textContent 拿的是纯文本，不含 HTML 标签
 
+        // clipboard API 仅在 HTTPS 或 localhost 下可用，非安全上下文会走 catch 分支
         navigator.clipboard.writeText(urlText).then(function() {
-            // navigator.clipboard 是浏览器提供的剪贴板 API
-            // writeText(...) 返回 Promise，.then(成功回调) 表示"复制成功后执行"
-
-            alert('链接已复制到剪贴板！');  // 弹窗提示用户
-        }).catch(function(err) {  // 复制失败时执行
-            console.error('复制失败:', err);  // 在浏览器控制台打印错误（F12 → Console 能看到）
+            alert('链接已复制到剪贴板！');
+        }).catch(function(err) {
+            console.error('复制失败:', err);
         });
     }
     </script>

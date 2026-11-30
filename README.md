@@ -8,10 +8,10 @@
 
 ## 功能
 
-- 长链接转短链（Redis 原子发号 + Base62 编码，固定 6 位）
+- 长链接转短链（Redis 原子发号 + 仿射置换 + Base62 编码，固定 6 位）
 - 访问短链 302 重定向到原始地址
 - 短链有效期管理（默认 7 天）
-- 访问次数统计
+- 访问次数统计（数据库原子自增）
 - Web 页面：生成短链、一键复制
 
 ## 技术栈
@@ -77,7 +77,8 @@ mvn spring-boot:run
 短码的号码来源是 Redis 的 `INCR clipurl:shortcode:seq`：
 
 - `INCR` 是单条原子命令，并发请求会依次拿到不同的号，不会像时间戳那样在同一毫秒撞车。
-- 序号加上固定偏移 `62^5 - 1` 后再做 Base62 编码，在 `62^6` 之前固定为 6 位（首个是 `100000`，约 559 亿个短码）。
+- 序号先经过仿射置换 `p = (seq * A + B) mod (62^6 - 62^5)`，再映射到 `[62^5, 62^6)` 做 Base62 编码。A 与空间大小互质，保证不同序号不会得到同一个短码，同时短码不是 `100000`、`100001` 这种连续值；在 `62^6` 之前固定为 6 位，约 559 亿个短码。
+- 仿射置换不是加密：它能防顺序遍历，但不能防有意的逆向；生产级可换带密钥的 Feistel/FPE，或随机短码 + 唯一索引重试。
 - Redis key 不设置过期时间；开启 AOF 持久化，保证重启后计数器不回退。
 - 数据库的 `short_code` 唯一索引保留，作为发号器故障时的最后一道防线。
 
@@ -96,6 +97,18 @@ Base62 同时包含大小写字母，所以 `short_code` 列必须使用**大小
 ALTER TABLE url
   MODIFY short_code VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL;
 ```
+
+### 访问统计
+
+每次跳转用一条原子 SQL 自增，而不是在 Java 里“读出来 → 加 1 → 写回”：
+
+```sql
+UPDATE url SET access_count = access_count + 1
+WHERE short_code = ? AND expires_at > ?
+```
+
+对应 `UrlRepository.incrementAccessCount`（`@Modifying` + `@Query`），
+`UrlService.getOriginalUrl` 加 `@Transactional`。受影响行数为 0 表示短码不存在或已过期。
 
 ### 重定向状态码
 
@@ -123,8 +136,10 @@ CREATE TABLE url (
 - [x] 切换到 MySQL 持久化
 - [x] 短码生成改为 Redis `INCR` 原子发号，解决同毫秒并发重复
 - [x] 修复 `short_code` 大小写不敏感排序规则导致的唯一索引误判
+- [x] 访问统计改为原子 UPDATE，解决并发丢计数
+- [x] 顺序短码加入仿射置换，降低被遍历的风险
+- [x] 删除未使用的 `UrlRequest`
 - [ ] 接入 Redis 缓存，降低数据库压力
-- [ ] 访问统计改为原子自增，解决并发丢计数
 - [ ] 参数校验与全局异常处理
 - [ ] 日志与接口文档
 - [ ] 部署与压测

@@ -8,7 +8,7 @@
 
 ## 功能
 
-- 长链接转短链（Base62 编码）
+- 长链接转短链（Redis 原子发号 + Base62 编码，固定 6 位）
 - 访问短链 302 重定向到原始地址
 - 短链有效期管理（默认 7 天）
 - 访问次数统计
@@ -22,6 +22,7 @@
 | Spring Boot | 3.2.3 | Web 框架 |
 | Spring Data JPA | 3.2.3 | 数据访问 |
 | MySQL | 8.0 | 持久化存储 |
+| Redis | 6.0 | 短码原子发号、AOF 持久化 |
 | H2 | 2.x | 本地测试备用 |
 | Thymeleaf | 3.x | 页面渲染 |
 
@@ -35,17 +36,33 @@ CREATE DATABASE IF NOT EXISTS clipurl
   COLLATE utf8mb4_unicode_ci;
 ```
 
-### 2. 修改配置
+### 2. 启动 Redis
 
-`src/main/resources/application.properties` 填上自己的数据库账号：
+短码发号依赖 Redis。Windows 本地开发时，Redis 跑在 WSL 里：
+
+```bash
+wsl -d Ubuntu-22.04 -u root service redis-server start
+wsl -d Ubuntu-22.04 -u root redis-cli ping   # PONG
+
+# 建议开启 AOF，避免 Redis 重启/崩溃后计数器回退导致重复发号
+wsl -d Ubuntu-22.04 -u root redis-cli config set appendonly yes
+wsl -d Ubuntu-22.04 -u root redis-cli config rewrite
+```
+
+### 3. 修改配置
+
+`src/main/resources/application.properties` 填上自己的数据库账号；Redis 默认连接本机 `6379`：
 
 ```properties
 spring.datasource.url=jdbc:mysql://localhost:3306/clipurl?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8
 spring.datasource.username=root
 spring.datasource.password=你的密码
+
+spring.data.redis.host=127.0.0.1
+spring.data.redis.port=6379
 ```
 
-### 3. 启动
+### 4. 启动
 
 ```bash
 mvn spring-boot:run
@@ -57,9 +74,28 @@ mvn spring-boot:run
 
 ### 短码生成
 
-把时间戳转成 62 进制字符串（`0-9a-zA-Z`），13 位十进制可以压到 8 位左右。
+短码的号码来源是 Redis 的 `INCR clipurl:shortcode:seq`：
+
+- `INCR` 是单条原子命令，并发请求会依次拿到不同的号，不会像时间戳那样在同一毫秒撞车。
+- 序号加上固定偏移 `62^5 - 1` 后再做 Base62 编码，在 `62^6` 之前固定为 6 位（首个是 `100000`，约 559 亿个短码）。
+- Redis key 不设置过期时间；开启 AOF 持久化，保证重启后计数器不回退。
+- 数据库的 `short_code` 唯一索引保留，作为发号器故障时的最后一道防线。
+
+为什么不用时间戳：同一毫秒内的并发请求会生成相同短码；而且时间戳递增，短码可被顺序枚举。
 
 为什么不用 UUID：UUID 是 32 位十六进制，太长，而且包含 `-`，不适合放在 URL 路径里。Base62 只含数字和字母，短且可读。
+
+### 短码大小写与排序规则
+
+Base62 同时包含大小写字母，所以 `short_code` 列必须使用**大小写敏感**的排序规则
+（`utf8mb4_bin`）。MySQL 默认的 `utf8mb4_unicode_ci` 会把 `10000a` 和 `10000A`
+视为同一个值，导致唯一索引把两个不同短码误判为重复。实体上用
+`@Collate("utf8mb4_bin")` 固定，已有库执行：
+
+```sql
+ALTER TABLE url
+  MODIFY short_code VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL;
+```
 
 ### 重定向状态码
 
@@ -71,22 +107,26 @@ mvn spring-boot:run
 CREATE TABLE url (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   original_url VARCHAR(2048) NOT NULL,
-  short_code VARCHAR(16) NOT NULL UNIQUE,
+  short_code VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   created_at DATETIME NOT NULL,
   expires_at DATETIME NOT NULL,
-  access_count BIGINT
-);
+  access_count BIGINT NOT NULL,
+  UNIQUE KEY uk_short_code (short_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
-`short_code` 上有唯一索引，防止并发下写出重复短码。
+`short_code` 上有唯一索引，防止并发下写出重复短码；排序规则必须是
+`utf8mb4_bin`，否则大小写不同的短码会被误判为重复。
 
 ## 后续计划
 
-- [ ] 切换到 MySQL 持久化
-- [ ] 短码生成改为 MurmurHash + 布隆过滤器，解决并发重复
+- [x] 切换到 MySQL 持久化
+- [x] 短码生成改为 Redis `INCR` 原子发号，解决同毫秒并发重复
+- [x] 修复 `short_code` 大小写不敏感排序规则导致的唯一索引误判
 - [ ] 接入 Redis 缓存，降低数据库压力
 - [ ] 访问统计改为原子自增，解决并发丢计数
 - [ ] 参数校验与全局异常处理
+- [ ] 日志与接口文档
 - [ ] 部署与压测
 
 ## 致谢
